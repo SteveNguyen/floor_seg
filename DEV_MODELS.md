@@ -10,8 +10,8 @@ Development models for the Reachy Mini floor segmentation (code: the `floor_seg`
 versions, not a release. Each folder holds `best.pt` (state dict, chosen by synthetic val floor IoU),
 `last.pt`, `floor.onnx` (export of `best.pt`) and `metrics.jsonl` (one line per epoch).
 
-**Current choice for navigation: `v10b_infinigen2`**, floor cutoff 0.7, under cutoff 0.5 (see its section at the
-end; before it, `v7_floor_under`, then `v10a`, local only).
+**Current choice for navigation: `v10c_crossdoor`**, floor cutoff 0.7, under cutoff 0.5 (see its section at the
+end; before it, `v7_floor_under`, then `v10a` (local only), then `v10b_infinigen2`).
 
 ## Render sets (training data, `floor_seg.thor_render`, ProcTHOR-10K houses)
 
@@ -205,7 +205,7 @@ gain over v9b is plinths (false floor on them 7.6 -> 1.2 %). Worse frames: the t
 vs v9b), far floor beyond a doorway missed, a flat bag strap called floor. With 720 training views from 146 rooms,
 the next test is more Infinigen rooms.
 
-## v10b (`v10b_infinigen2`): v10a + Infinigen v2; current choice
+## v10b (`v10b_infinigen2`): v10a + Infinigen v2; the choice before v10c
 
 infinigen_v2 = `scripts/infinigen_gen.py --tex` (docs/INFINIGEN.md), 1000 rooms x 5 views on the RTX 5090 (3 shards,
 ~7.5 h): 4,982 views from 998 rooms (130 furnished houses with doors and thresholds). Floors re-materialled where
@@ -239,3 +239,33 @@ Paired v10a -> v10b over the 16 frames: +0.074 [+0.036, +0.119], 11 better / 0 w
 the 16 frames are from one run and the same two doorways: a large gain there, not yet shown on other doorways.
 The cost: slightly more false floor (75 frames at 0.7: 0.7 -> 1.0 %), as thin bands at object bases and a few
 far patches. Chosen for navigation: the doorway stops were the main failure of v10a on the robot.
+
+## v10c (`v10c_crossdoor`): v10b + cross-door views + bright-step augmentation; current choice
+
+The robot still stopped at a kitchen doorstep with v10b: tiles before the door, another flooring beyond it, the far
+room brighter. infinigen_v3 = `scripts/infinigen_gen.py` in houses only, with cross-door views (docs/INFINIGEN.md:
+camera 0.5-2.5 m before a doorway looking across it, the two floors made different, threshold strips on the real
+doorway line; `--cross-door 0.8 --far-bright 0.5 --thresholds 0.7`, the far room lit brighter in half of them).
+Training adds infinigen_v3 twice per epoch and `--aug-p-bright-step 0.3` (everything beyond a line on the floor
+brightened, labels unchanged). Two changes at once again: the gain below is not split between them.
+
+```bash
+python -m floor_seg.train --data data/synth/thor_v1 data/synth/thor_v4 data/synth/infinigen_v1 data/synth/infinigen_v2 \
+    data/synth/infinigen_v3 --repeat 1 1 4 2 2 --kinds floor --out models/floor_v10c_crossdoor \
+    --tex data/textures/ambientcg --under --aug-structures --aug-p-bright-step 0.3
+```
+
+30 epochs, ~780 s each on the RTX 5090; synthetic val floor IoU 0.9502 (best epoch 29; val includes infinigen_v3:
+not comparable with v10b). Real test sets (private, hand-labelled from the robot's runs), floor IoU (false / missed
+floor), v10b -> v10c:
+
+| Set (frames) | Cutoff 0.5 | Cutoff 0.7 (navigation) |
+|---|---|---|
+| test set (75) | 0.962 (1.8 / 2.2 %) -> **0.967** (1.9 / 1.5 %) | 0.956 (1.0 / 3.5 %) -> **0.962** (1.1 / 2.8 %) |
+| doorsteps (16) | 0.958 (3.3 / 1.8 %) -> 0.961 (3.8 / 1.2 %) | 0.954 (1.9 / 3.3 %) -> **0.965** (2.0 / 2.1 %) |
+| kitchen doorstep (17, new) | 0.923 (2.0 / 5.8 %) -> **0.952** (3.2 / 1.8 %) | 0.904 (1.0 / 8.7 %) -> **0.953** (1.9 / 2.9 %) |
+
+Better or equal on every set; the target doorstep's missed floor at 0.7 falls from 8.7 to 2.9 %, for about one
+point more false floor there. On the robot since 2026-11-28. Still false floor on plinths
+and on low furniture and large objects that look like them, and on a rug and a bed edge in later runs: the next
+target.
