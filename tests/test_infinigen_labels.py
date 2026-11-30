@@ -222,13 +222,19 @@ def test_base_boards_close_around_a_rotated_footprint():
     c0 = np.array([1.0, 2.0])
     corners = [c0 - u - 0.5 * v, c0 - u + 0.5 * v, c0 + u + 0.5 * v, c0 + u - 0.5 * v]
     boards = L.base_boards(corners, 0.02, 0.01)
-    assert sorted(round(b[3], 3) for b in boards) == [1.04, 1.04, 2.04, 2.04]   # sides + 2 thicknesses
+    assert sorted(round(b[3], 3) for b in boards) == [1.02, 1.02, 2.02, 2.02]   # sides grown 1 cm at each end
     for cx, cy, yaw, length, thick in boards:
         d = np.array([cx, cy]) - c0
         # outer face 1 cm beyond the side, so the centre (half of 2 cm inward from it) lies on the side
         assert min(abs(abs(d @ u) - 1.0), abs(abs(d @ v) - 0.5)) < 1e-9
         w = np.array([math.cos(yaw), math.sin(yaw)])
         assert abs(abs(w @ u) - 1) < 1e-9 or abs(abs(w @ v) - 1) < 1e-9   # along a side
+    # recessed 5 cm: outer faces 5 cm inside, sides shrunk 5 cm at each end
+    boards = L.base_boards(corners, 0.02, -0.05)
+    assert sorted(round(b[3], 3) for b in boards) == [0.9, 0.9, 1.9, 1.9]
+    for cx, cy, _, _, _ in boards:
+        d = np.array([cx, cy]) - c0
+        assert min(abs(abs(d @ u) - 0.94), abs(abs(d @ v) - 0.44)) < 1e-9
 
 
 def test_obstacles_stand_above_the_floor_tolerance():

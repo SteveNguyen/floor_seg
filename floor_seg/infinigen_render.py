@@ -212,6 +212,19 @@ def find_doorways(scene, dg, floor_z, names):
     return out
 
 
+def body_gap(scene, dg, corners, floor_z):
+    """Height of a furniture body above the floor: the median of upward rays from just above the floor at the
+    footprint's centre and 4 points 60 % of the way to its corners (between the legs). A body standing on the
+    floor gives ~0 or, rays starting inside it, its top (both outside BASE_GAP); nothing above: 1 m."""
+    c = [Vector((x, y, 0)) for x, y in corners]
+    mid = sum(c, Vector((0, 0, 0))) / 4
+    hs = []
+    for p in [mid] + [mid + 0.6 * (q - mid) for q in c]:
+        hit = scene.ray_cast(dg, Vector((p.x, p.y, floor_z + 0.003)), Vector((0, 0, 1)), distance=1.0)
+        hs.append(hit[1].z - floor_z if hit[0] else 1.0)
+    return sorted(hs)[2]
+
+
 def setup_gpu(scene):
     """Cycles on the first available GPU backend, else CPU. Returns the device description."""
     scene.render.engine = "CYCLES"
@@ -514,22 +527,34 @@ def main():
     # own (possibly rotated) bounding box; one height / look per room, like a kitchen's units
     n_bases, base_look = 0, None
     if args.furniture_bases > 0:
+        # what stands on the floor, by factory name (the part before "("), with "+" for the base candidates: to
+        # check BASE_KEYS against the names Infinigen really uses
+        standing = {}
+        for o in meshes:
+            b = boxes[o.name]
+            if o.pass_index == L.IDX_OTHER and o not in walls and abs(b[4] - floor_z) < 0.03 and b[5] - b[4] > 0.25:
+                key = o.name.split("(")[0] + ("+" if L.base_candidate(o.name, b, floor_z) else "")
+                standing[key] = standing.get(key, 0) + 1
+        print(f"room {args.room} standing: {', '.join(f'{k} {n}' for k, n in sorted(standing.items()))}", flush=True)
         base_look, _, base_rgb = L.weighted(rng, [((n, w, c), w) for n, w, c in L.BASE_LOOKS])
         base_mat = paint_material("furniture_base_mat", base_rgb, rng)
         base_h = rng.uniform(*L.BASE_H)
+        base_out = rng.uniform(*(L.BASE_RECESS if rng.random() < L.P_BASE_RECESS else L.BASE_FLUSH))
         for o in meshes:
             if (o.pass_index != L.IDX_OTHER or o in walls or not L.base_candidate(o.name, boxes[o.name], floor_z)
                     or rng.random() >= args.furniture_bases):
                 continue
             ev = o.evaluated_get(dg)
             bb = [ev.matrix_world @ Vector(c) for c in ev.bound_box]
-            corners = [(bb[i].x, bb[i].y) for i in (0, 3, 7, 4)]   # Blender's bound_box: the 4 bottom corners, in order
-            for cx, cy, yaw, length, thick in L.base_boards(corners, rng.uniform(*L.BASE_T), rng.uniform(*L.BASE_OUT)):
-                bpy.ops.mesh.primitive_cube_add(size=1.0, location=(cx, cy, floor_z + base_h / 2))
+            corners = [(bb[i].x, bb[i].y) for i in (0, 3, 7, 4)]   # Blender's bound_box: the bottom corners, in order
+            h = body_gap(scene, dg, corners, floor_z)
+            h = h + 0.003 if L.BASE_GAP[0] < h < L.BASE_GAP[1] else base_h   # on legs: up to the body (3 mm into it)
+            for cx, cy, yaw, length, thick in L.base_boards(corners, rng.uniform(*L.BASE_T), base_out):
+                bpy.ops.mesh.primitive_cube_add(size=1.0, location=(cx, cy, floor_z + h / 2))
                 b = bpy.context.active_object
                 b.name = f"furniture_base_{n_bases}"
                 b.rotation_euler = (0.0, 0.0, yaw)   # local x along the side
-                b.scale = (length, thick, base_h)
+                b.scale = (length, thick, h)
                 b.data.materials.append(base_mat)
                 b.pass_index = L.IDX_OTHER
                 n_bases += 1

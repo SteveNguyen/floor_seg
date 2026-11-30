@@ -332,9 +332,15 @@ def new_rng(*keys):
 # "KitchenCabinetFactory(123).spawn_asset(4)"); chairs, tables and lamps never (legs are their look)
 BASE_KEYS = ("cabinet", "shelf", "bookcase", "dresser", "wardrobe", "tvstand", "kitchenisland", "kitchenspace",
              "dishwasher", "fridge", "oven", "bed", "sofa", "bathtub", "sink", "toilet")
-BASE_H = (0.05, 0.15)        # m, board height (kitchen toe-kicks 8-15 cm, bed / sofa skirts lower)
+BASE_H = (0.05, 0.15)        # m, board height (kitchen toe-kicks 8-15 cm, bed / sofa skirts lower) when the
+                             # furniture stands on the floor; on legs: the measured gap under its body
 BASE_T = (0.012, 0.02)       # m, board thickness
-BASE_OUT = (0.0, 0.01)       # m, the board's face this far out of the furniture's bounding box
+# m, the board's face beyond (+) or inside (-) the furniture's bounding box, one choice per room: recessed under
+# the body like a toe-kick (smoke test: boards outside a dresser on legs looked like an open tray) or flush
+P_BASE_RECESS = 0.6
+BASE_RECESS = (-0.07, -0.03)
+BASE_FLUSH = (0.0, 0.01)
+BASE_GAP = (0.03, 0.30)      # m: a body this high above the floor stands on legs (the board closes the gap)
 # (name, weight, linear RGB): kitchen plinths are mostly the units' colour (white / grey / wood), aluminium or black
 BASE_LOOKS = [("white", 0.3, (0.8, 0.8, 0.78)), ("light grey", 0.15, (0.45, 0.45, 0.44)),
               ("anthracite", 0.15, (0.05, 0.05, 0.055)), ("wood", 0.15, (0.30, 0.17, 0.08)),
@@ -353,9 +359,9 @@ def base_candidate(name, bbox, floor_z):
 
 def base_boards(corners, thick, out):
     """Boards around a furniture footprint. corners: its 4 bottom corners (x, y) in order around the rectangle
-    (the object's local bounding box in world coordinates: a rotated object gets rotated boards). Returns one
-    (cx, cy, yaw rad, length, thick) per side: the board's outer face `out` m beyond the side, its length the side
-    plus 2 thick so the corners close."""
+    (the object's local bounding box in world coordinates: a rotated object gets rotated boards). out: the boards'
+    outer faces this far beyond (+) or inside (-) the sides. Returns one (cx, cy, yaw rad, length, thick) per side;
+    each board spans the full grown / shrunk side, so the corners close."""
     c = np.asarray(corners, float)
     mid = c.mean(axis=0)
     boards = []
@@ -367,7 +373,7 @@ def base_boards(corners, thick, out):
             nrm = -nrm
         centre = (a + b) / 2 + nrm * (out - thick / 2)
         boards.append((float(centre[0]), float(centre[1]), math.atan2(u[1], u[0]),
-                       float(np.linalg.norm(b - a)) + 2 * thick, thick))
+                       float(np.linalg.norm(b - a)) + 2 * out, thick))
     return boards
 
 

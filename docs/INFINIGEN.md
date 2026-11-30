@@ -84,8 +84,12 @@ index % 10 == 0 are the validation split), `kind` = floor, camera `h`, `pitch`, 
   `--skirting`: the skirting boards scaled in height x0.6-2 about the floor, then white 45 %, wall colour 25 %,
   kept 10 %, wood 10 %, dark 10 %. `--furniture-bases P`: each floor-standing furniture piece (name with cabinet,
   shelf, bed, sofa, ...; on the floor, 0.25-2.5 m tall; `infinigen_labels.base_candidate`) gets with chance P a
-  board on its 4 sides along its own bounding box, 1.2-2 cm thick, 5-15 cm high (one height and look per room:
-  white, grey, anthracite, wood, aluminium, beige), like a kitchen toe-kick or a bed / sofa skirt. `--obstacles P`:
+  board on its 4 sides along its own bounding box, 1.2-2 cm thick, like a kitchen toe-kick or a bed / sofa skirt.
+  One choice per room: recessed 3-7 cm under the body (60 %) or flush with it; a look (white, grey, anthracite,
+  wood, aluminium, beige); a height of 5-15 cm, except under a body on legs (3-30 cm above the floor, upward rays
+  between the legs) where the board reaches the body (smoke test: shorter boards outside a dresser on legs looked
+  like an open tray). The log's `room N standing:` line lists the floor-standing objects by factory name, `+` for
+  those that may get a base. `--obstacles P`:
   with chance P per room, 2-8 boxes, cylinders, flat slabs (2-5 cm) and squashed spheres on free floor (never under
   a table), plain colours or a texture photo; cameras aim at them like at furniture. All labelled not floor (object
   index other). stats.jsonl adds `furniture_bases` (boards), `base_look`, `obstacles`, `skirt_look`,
