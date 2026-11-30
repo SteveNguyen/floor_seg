@@ -208,11 +208,16 @@ def test_stats_line_is_what_train_reads():
 
 def test_base_candidates_are_floor_standing_furniture():
     cab = (0, 0.6, 0, 2.4, 0.0, 0.9)
-    assert L.base_candidate("KitchenCabinetFactory(12).spawn_asset(3)", cab, 0.0)
-    assert L.base_candidate("SofaFactory(1).spawn_asset(0)", (0, 2, 0, 0.9, 0.01, 0.8), 0.0)
-    assert not L.base_candidate("ChairFactory(1).spawn_asset(0)", (0, 0.5, 0, 0.5, 0, 0.9), 0.0)   # legs
-    assert not L.base_candidate("KitchenCabinetFactory(1).spawn_asset(1)", (0, 0.6, 0, 1, 1.4, 2.2), 0.0)  # wall unit
-    assert not L.base_candidate("BedFactory(1).spawn_asset(0)", (0, 0.1, 0, 2, 0, 0.5), 0.0)   # too thin
+    # names as Infinigen writes them (smoke test log)
+    assert L.base_candidate("alias_5", cab, 0.0)
+    assert L.base_candidate("sofa", (0, 2, 0, 0.9, 0.01, 0.8), 0.0)
+    assert L.base_candidate("storage_cell_shelf.005", (0, 0.4, 0, 1.2, 0, 1.8), 0.0)
+    assert not L.base_candidate("chair_office", (0, 0.5, 0, 0.5, 0, 0.9), 0.0)   # legs are its look
+    assert not L.base_candidate("table_dining_circular", (0, 1, 0, 1, 0, 0.75), 0.0)
+    assert not L.base_candidate("room_walls", (0, 4, 0, 4, 0, 2.6), 0.0)
+    assert not L.base_candidate("skirting", (0, 4, 0, 4, 0, 0.3), 0.0)
+    assert not L.base_candidate("alias", (0, 0.6, 0, 1, 1.4, 2.2), 0.0)   # wall unit: not on the floor
+    assert not L.base_candidate("bed", (0, 0.1, 0, 2, 0, 0.5), 0.0)   # too thin
 
 
 def test_base_boards_close_around_a_rotated_footprint():

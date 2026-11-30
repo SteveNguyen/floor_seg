@@ -214,14 +214,15 @@ def find_doorways(scene, dg, floor_z, names):
 
 def body_gap(scene, dg, corners, floor_z):
     """Height of a furniture body above the floor: the median of upward rays from just above the floor at the
-    footprint's centre and 4 points 60 % of the way to its corners (between the legs). A body standing on the
-    floor gives ~0 or, rays starting inside it, its top (both outside BASE_GAP); nothing above: 1 m."""
+    footprint's centre and 4 points 60 % of the way to its corners (between the legs). A ray that starts inside a
+    body standing on the floor meets a face from behind (its normal points up, along the ray): gap 0. Nothing
+    above: 1 m."""
     c = [Vector((x, y, 0)) for x, y in corners]
     mid = sum(c, Vector((0, 0, 0))) / 4
     hs = []
     for p in [mid] + [mid + 0.6 * (q - mid) for q in c]:
         hit = scene.ray_cast(dg, Vector((p.x, p.y, floor_z + 0.003)), Vector((0, 0, 1)), distance=1.0)
-        hs.append(hit[1].z - floor_z if hit[0] else 1.0)
+        hs.append((0.0 if hit[2].z > 0 else hit[1].z - floor_z) if hit[0] else 1.0)
     return sorted(hs)[2]
 
 
@@ -548,7 +549,9 @@ def main():
             bb = [ev.matrix_world @ Vector(c) for c in ev.bound_box]
             corners = [(bb[i].x, bb[i].y) for i in (0, 3, 7, 4)]   # Blender's bound_box: the bottom corners, in order
             h = body_gap(scene, dg, corners, floor_z)
-            h = h + 0.003 if L.BASE_GAP[0] < h < L.BASE_GAP[1] else base_h   # on legs: up to the body (3 mm into it)
+            if h >= L.BASE_GAP[1]:   # a high body (a table, a desk) or nothing above: no base
+                continue
+            h = h + 0.003 if h > L.BASE_GAP[0] else base_h   # on legs: up to the body (3 mm into it)
             for cx, cy, yaw, length, thick in L.base_boards(corners, rng.uniform(*L.BASE_T), base_out):
                 bpy.ops.mesh.primitive_cube_add(size=1.0, location=(cx, cy, floor_z + h / 2))
                 b = bpy.context.active_object

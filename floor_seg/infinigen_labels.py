@@ -328,10 +328,12 @@ def new_rng(*keys):
 # --skirting). Real frames: v10c calls 5-13 % of the strip just above the floor edge floor (eval_real base band,
 # cutoff 0.7): plinths, kitchen toe-kicks, the bottom of furniture, things lying on the floor.
 
-# floor-standing furniture that may get a base board (Infinigen object names hold the factory name, e.g.
-# "KitchenCabinetFactory(123).spawn_asset(4)"); chairs, tables and lamps never (legs are their look)
-BASE_KEYS = ("cabinet", "shelf", "bookcase", "dresser", "wardrobe", "tvstand", "kitchenisland", "kitchenspace",
-             "dishwasher", "fridge", "oven", "bed", "sofa", "bathtub", "sink", "toilet")
+# floor-standing objects that never get a base board: room structure, and furniture whose legs are its look
+# (chairs, tables, desks, lamps) or plants. Chosen by name exclusion, not inclusion: Infinigen's names are
+# "bed", "sofa", "storage_cell_shelf", but also "alias", "alias_5" (the kitchen units: smoke test, a kitchen run
+# without a board while 2 named pieces got one); render then skips bodies more than BASE_GAP high (tables)
+BASE_SKIP = ("mesh_from_corners", "room_", "plain_wall", "wall", "cutout", "skirting", "door", "window",
+             "curtain", "chair", "table", "desk", "lamp", "plant", "stool")
 BASE_H = (0.05, 0.15)        # m, board height (kitchen toe-kicks 8-15 cm, bed / sofa skirts lower) when the
                              # furniture stands on the floor; on legs: the measured gap under its body
 BASE_T = (0.012, 0.02)       # m, board thickness
@@ -348,12 +350,12 @@ BASE_LOOKS = [("white", 0.3, (0.8, 0.8, 0.78)), ("light grey", 0.15, (0.45, 0.45
 
 
 def base_candidate(name, bbox, floor_z):
-    """True for floor-standing furniture that may get a base board: its name holds a BASE_KEYS word, it stands on
+    """True for floor-standing furniture that may get a base board: no BASE_SKIP word in its name, it stands on
     the floor (bottom within 3 cm), 0.25-2.5 m tall and both footprint sides 0.25-4 m. bbox: world
     (x0, x1, y0, y1, z0, z1)."""
     x0, x1, y0, y1, z0, z1 = bbox
-    n = name.lower().replace("_", "")
-    return (any(k in n for k in BASE_KEYS) and abs(z0 - floor_z) < 0.03 and 0.25 < z1 - z0 < 2.5
+    n = name.lower()
+    return (not any(k in n for k in BASE_SKIP) and abs(z0 - floor_z) < 0.03 and 0.25 < z1 - z0 < 2.5
             and 0.25 < x1 - x0 < 4.0 and 0.25 < y1 - y0 < 4.0)
 
 

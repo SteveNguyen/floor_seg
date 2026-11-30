@@ -82,8 +82,9 @@ index % 10 == 0 are the validation split), `kind` = floor, camera `h`, `pitch`, 
 - **Bases and obstacles** (infinigen_v4; off by default). Aimed at the base band of `eval_real` (false floor on
   the strip just above the floor edge: v10c 5-13 % at cutoff 0.7, 10-23 % at 0.5, on the three real sets).
   `--skirting`: the skirting boards scaled in height x0.6-2 about the floor, then white 45 %, wall colour 25 %,
-  kept 10 %, wood 10 %, dark 10 %. `--furniture-bases P`: each floor-standing furniture piece (name with cabinet,
-  shelf, bed, sofa, ...; on the floor, 0.25-2.5 m tall; `infinigen_labels.base_candidate`) gets with chance P a
+  kept 10 %, wood 10 %, dark 10 %. `--furniture-bases P`: each floor-standing furniture piece (on the floor,
+  0.25-2.5 m tall, not structure / chair / table / desk / lamp / plant by name: Infinigen names the kitchen units
+  `alias*`; `infinigen_labels.base_candidate`; a body more than 30 cm above the floor is skipped) gets with chance P a
   board on its 4 sides along its own bounding box, 1.2-2 cm thick, like a kitchen toe-kick or a bed / sofa skirt.
   One choice per room: recessed 3-7 cm under the body (60 %) or flush with it; a look (white, grey, anthracite,
   wood, aluminium, beige); a height of 5-15 cm, except under a body on legs (3-30 cm above the floor, upward rays
