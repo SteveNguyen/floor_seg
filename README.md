@@ -201,3 +201,7 @@ examples/floor_live.py    on-robot benchmark (CM4)
 ## License
 
 Apache-2.0 (code and model). Data sources: ProcTHOR-10K and AI2-THOR (Apache-2.0), ambientCG (CC0).
+
+---
+
+Made with [Claude](https://claude.com/claude-code).
