@@ -83,8 +83,9 @@ index % 10 == 0 are the validation split), `kind` = floor, camera `h`, `pitch`, 
   the strip just above the floor edge: v10c 5-13 % at cutoff 0.7, 10-23 % at 0.5, on the three real sets).
   `--skirting`: the skirting boards scaled in height x0.6-2 about the floor, then white 45 %, wall colour 25 %,
   kept 10 %, wood 10 %, dark 10 %. `--furniture-bases P`: each floor-standing furniture piece (on the floor,
-  0.25-2.5 m tall, not structure / chair / table / desk / lamp / plant by name: Infinigen names the kitchen units
-  `alias*`; `infinigen_labels.base_candidate`; a body more than 30 cm above the floor is skipped) gets with chance P a
+  0.25-2.5 m tall, not structure / chair / table / desk / lamp / plant by name: Infinigen's names are `bed`,
+  `sofa`, `storage_cell_shelf`, `alias*`, not factory names; `infinigen_labels.base_candidate`; a body more than
+  30 cm above the floor is skipped) gets with chance P a
   board on its 4 sides along its own bounding box, 1.2-2 cm thick, like a kitchen toe-kick or a bed / sofa skirt.
   One choice per room: recessed 3-7 cm under the body (60 %) or flush with it; a look (white, grey, anthracite,
   wood, aluminium, beige); a height of 5-15 cm, except under a body on legs (3-30 cm above the floor, upward rays
@@ -116,7 +117,7 @@ same with `--out data/synth/infinigen_v2 --rooms 1000 --tex data/textures/ambien
 houses) adds `--first 2000 --room-weights house=1 --cross-door 0.8 --far-bright 0.5 --thresholds 0.7
 --under-step 2` (rooms 2000+: seeds and validation split distinct from v1 / v2); infinigen_v4 (bases and
 obstacles, single rooms with the ordinary-home weights: kitchens and bedrooms hold the furniture) is
-`--out data/synth/infinigen_v4 --first 5000 --rooms 200 --tex data/textures/ambientcg --skirting
+`--out data/synth/infinigen_v4 --first 5000 --rooms 600 --tex data/textures/ambientcg --skirting
 --furniture-bases 0.8 --obstacles 0.6 --under-step 2` (smoke test first: `--rooms 5 --overlay`, check the
 `room ...` lines show base boards and obstacles, and the overlays label them red):
 

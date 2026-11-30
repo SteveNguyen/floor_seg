@@ -330,8 +330,9 @@ def new_rng(*keys):
 
 # floor-standing objects that never get a base board: room structure, and furniture whose legs are its look
 # (chairs, tables, desks, lamps) or plants. Chosen by name exclusion, not inclusion: Infinigen's names are
-# "bed", "sofa", "storage_cell_shelf", but also "alias", "alias_5" (the kitchen units: smoke test, a kitchen run
-# without a board while 2 named pieces got one); render then skips bodies more than BASE_GAP high (tables)
+# "bed", "sofa", "storage_cell_shelf", "table_dining_1", "alias", "alias_5", ... (smoke test logs), not factory
+# names, so a list of furniture words matched few pieces; render then skips bodies more than BASE_GAP high (tables).
+# Infinigen's kitchen units already have their own plinth: a flush board recolours it, a recessed one is hidden.
 BASE_SKIP = ("mesh_from_corners", "room_", "plain_wall", "wall", "cutout", "skirting", "door", "window",
              "curtain", "chair", "table", "desk", "lamp", "plant", "stool")
 BASE_H = (0.05, 0.15)        # m, board height (kitchen toe-kicks 8-15 cm, bed / sofa skirts lower) when the
