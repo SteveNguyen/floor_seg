@@ -204,3 +204,35 @@ def test_stats_line_is_what_train_reads():
     s = json.loads(L.stats_line("r00012_3", 12, "bedroom", 99, (1, 2, 30, 0.3, 15, -1), 0.4, {"cables": 1}))
     assert s["name"] == "r00012_3" and s["house"] == 12 and s["kind"] == "floor"
     assert (s["pitch"], s["roll"], s["h"]) == (15, -1, 0.3) and s["cables"] == 1
+
+
+def test_base_candidates_are_floor_standing_furniture():
+    cab = (0, 0.6, 0, 2.4, 0.0, 0.9)
+    assert L.base_candidate("KitchenCabinetFactory(12).spawn_asset(3)", cab, 0.0)
+    assert L.base_candidate("SofaFactory(1).spawn_asset(0)", (0, 2, 0, 0.9, 0.01, 0.8), 0.0)
+    assert not L.base_candidate("ChairFactory(1).spawn_asset(0)", (0, 0.5, 0, 0.5, 0, 0.9), 0.0)   # legs
+    assert not L.base_candidate("KitchenCabinetFactory(1).spawn_asset(1)", (0, 0.6, 0, 1, 1.4, 2.2), 0.0)  # wall unit
+    assert not L.base_candidate("BedFactory(1).spawn_asset(0)", (0, 0.1, 0, 2, 0, 0.5), 0.0)   # too thin
+
+
+def test_base_boards_close_around_a_rotated_footprint():
+    # a 2 x 1 m footprint rotated 30 deg, centred at (1, 2)
+    a = math.radians(30)
+    u, v = np.array([math.cos(a), math.sin(a)]), np.array([-math.sin(a), math.cos(a)])
+    c0 = np.array([1.0, 2.0])
+    corners = [c0 - u - 0.5 * v, c0 - u + 0.5 * v, c0 + u + 0.5 * v, c0 + u - 0.5 * v]
+    boards = L.base_boards(corners, 0.02, 0.01)
+    assert sorted(round(b[3], 3) for b in boards) == [1.04, 1.04, 2.04, 2.04]   # sides + 2 thicknesses
+    for cx, cy, yaw, length, thick in boards:
+        d = np.array([cx, cy]) - c0
+        # outer face 1 cm beyond the side, so the centre (half of 2 cm inward from it) lies on the side
+        assert min(abs(abs(d @ u) - 1.0), abs(abs(d @ v) - 0.5)) < 1e-9
+        w = np.array([math.cos(yaw), math.sin(yaw)])
+        assert abs(abs(w @ u) - 1) < 1e-9 or abs(abs(w @ v) - 1) < 1e-9   # along a side
+
+
+def test_obstacles_stand_above_the_floor_tolerance():
+    rng = random.Random(3)
+    specs = [L.obstacle_spec(rng) for _ in range(500)]
+    assert {s[0] for s in specs} == {"box", "cylinder", "slab", "blob"}
+    assert all(s[1][2] >= 0.02 > L.FLOOR_TOL and all(0 <= c <= 1 for c in s[3]) for s in specs)

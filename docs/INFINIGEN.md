@@ -79,6 +79,17 @@ index % 10 == 0 are the validation split), `kind` = floor, camera `h`, `pitch`, 
   on the real doorways' centre lines. With chance Q per such view the far room's lamps are x 2.5-5 and a 1.5 m
   ceiling area light 1 m into it adds (gain - 1) x their power (>= 20 W). stats.jsonl adds `near_floor`,
   `far_floor`, `far_gain` (0 = off) and `far_near_lum` (measured far / near floor brightness, QA).
+- **Bases and obstacles** (infinigen_v4; off by default). Aimed at the base band of `eval_real` (false floor on
+  the strip just above the floor edge: v10c 5-13 % at cutoff 0.7, 10-23 % at 0.5, on the three real sets).
+  `--skirting`: the skirting boards scaled in height x0.6-2 about the floor, then white 45 %, wall colour 25 %,
+  kept 10 %, wood 10 %, dark 10 %. `--furniture-bases P`: each floor-standing furniture piece (name with cabinet,
+  shelf, bed, sofa, ...; on the floor, 0.25-2.5 m tall; `infinigen_labels.base_candidate`) gets with chance P a
+  board on its 4 sides along its own bounding box, 1.2-2 cm thick, 5-15 cm high (one height and look per room:
+  white, grey, anthracite, wood, aluminium, beige), like a kitchen toe-kick or a bed / sofa skirt. `--obstacles P`:
+  with chance P per room, 2-8 boxes, cylinders, flat slabs (2-5 cm) and squashed spheres on free floor (never under
+  a table), plain colours or a texture photo; cameras aim at them like at furniture. All labelled not floor (object
+  index other). stats.jsonl adds `furniture_bases` (boards), `base_look`, `obstacles`, `skirt_look`,
+  `skirt_scale`.
 
 ## Install on a GPU machine
 
@@ -98,7 +109,11 @@ git clone <floor_seg repo> ~/floor_seg && git -C ~/floor_seg checkout infinigen
 One process per GPU, sharded by room index; re-running skips finished rooms. infinigen_v2 (1,000 rooms) is the
 same with `--out data/synth/infinigen_v2 --rooms 1000 --tex data/textures/ambientcg`; infinigen_v3 (cross-door
 houses) adds `--first 2000 --room-weights house=1 --cross-door 0.8 --far-bright 0.5 --thresholds 0.7
---under-step 2` (rooms 2000+: seeds and validation split distinct from v1 / v2):
+--under-step 2` (rooms 2000+: seeds and validation split distinct from v1 / v2); infinigen_v4 (bases and
+obstacles, single rooms with the ordinary-home weights: kitchens and bedrooms hold the furniture) is
+`--out data/synth/infinigen_v4 --first 5000 --rooms 200 --tex data/textures/ambientcg --skirting
+--furniture-bases 0.8 --obstacles 0.6 --under-step 2` (smoke test first: `--rooms 5 --overlay`, check the
+`room ...` lines show base boards and obstacles, and the overlays label them red):
 
 ```bash
 cd ~/floor_seg

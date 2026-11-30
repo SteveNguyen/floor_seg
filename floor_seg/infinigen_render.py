@@ -15,6 +15,8 @@ Per scene:
   plain concrete or carpet is rejected (exit code 3, the driver regenerates) with infinigen_labels.p_reject.
   Walls are repainted with an ordinary paint (white, cream, beige, grey, soft pastel) with P_PAINT per room type, and the skirting board then mostly white or the wall colour.
 - optional: cables lying on the floor (--cables) and flush door threshold strips (--thresholds), both floor.
+- optional, all not floor: skirting boards rescaled and restyled (--skirting), base boards around floor-standing
+  furniture (--furniture-bases: toe-kicks, bed / sofa skirts), random obstacles on free floor (--obstacles).
 - optional (--cross-door, houses): views across one doorway into the next room, its two floors made different
   (tiles on one side), threshold strips on the real doorways; --far-bright: the far room lit brighter.
 - K cameras: collision-free (rays around the robot's footprint), 0.25-0.40 m above the floor, pitch 5-25 deg
@@ -31,6 +33,7 @@ per view in OUT/rooms/r<room:05d>.jsonl (the driver merges them into OUT/stats.j
 Exit codes: 0 done, 3 room rejected (regenerate), 4 no usable view.
 """
 import argparse
+import glob
 import math
 import os
 import sys
@@ -321,6 +324,16 @@ def main():
     ap.add_argument("--far-bright", type=float, default=0.0,
                     help="with --cross-door: chance per cross-door view that the room beyond is lit brighter "
                          "(its lamps x 2.5-5 and a ceiling area light)")
+    ap.add_argument("--skirting", action="store_true",
+                    help="Infinigen's skirting boards scaled in height (infinigen_labels.SKIRT_SCALE, one factor per "
+                         "room) and given a look from SKIRT_LOOKS (white, wall colour, kept, wood, dark)")
+    ap.add_argument("--furniture-bases", type=float, default=0.0,
+                    help="chance per floor-standing furniture piece (cabinets, shelves, beds, sofas, ...: "
+                         "infinigen_labels.base_candidate) of a base board around its footprint (a kitchen "
+                         "toe-kick, a bed / sofa skirt): 5-15 cm high, one look per room (BASE_LOOKS); not floor")
+    ap.add_argument("--obstacles", type=float, default=0.0,
+                    help="chance per room of 2-8 random obstacles on free floor (boxes, cylinders, flat slabs, "
+                         "squashed spheres; infinigen_labels.obstacle_spec); not floor")
     args = ap.parse_args(sys.argv[1:])
     if args.cross_door and not args.tex:
         ap.error("--cross-door needs --tex (the two floors are re-materialled)")
@@ -409,6 +422,26 @@ def main():
             swap_materials(skirts, {m.name: paint_material(f"skirt_paint_{i}", rgb, rng)
                                     for i, m in enumerate({m.name: m for o in skirts
                                                            for m in eval_materials(o, dg)}.values())})
+    # -- --skirting: the skirting boards scaled in height about the floor plane, then a look (replaces the
+    # paint-tied colour above; "wall" needs a repainted wall, else white)
+    skirt_look, skirt_scale = None, 1.0
+    if args.skirting:
+        skirts = [o for o in meshes if o.name.startswith("skirting")]
+        skirt_scale = rng.uniform(*L.SKIRT_SCALE)
+        about_floor = (Matrix.Translation((0, 0, floor_z)) @ Matrix.Diagonal((1, 1, skirt_scale, 1))
+                       @ Matrix.Translation((0, 0, -floor_z)))
+        for o in skirts:
+            o.matrix_world = about_floor @ o.matrix_world
+        skirt_look = L.weighted(rng, L.SKIRT_LOOKS)
+        if skirt_look == "wall" and paint is None:
+            skirt_look = "white"
+        rgb = {"white": (0.85, 0.85, 0.84), "wood": (0.30, 0.17, 0.08), "dark": (0.04, 0.04, 0.045),
+               "wall": paint and tuple(c * 0.9 for c in paint[1])}.get(skirt_look)
+        if rgb:
+            dg.update()
+            swap_materials(skirts, {m.name: paint_material(f"skirt_look_{i}", rgb, rng)
+                                    for i, m in enumerate({m.name: m for o in skirts
+                                                           for m in eval_materials(o, dg)}.values())})
     # the render must see the new materials (a material set by geometry nodes would ignore the slots): check
     dg = bpy.context.evaluated_depsgraph_get()
     dg.update()
@@ -477,6 +510,84 @@ def main():
         st.pass_index = L.IDX_FLAT
         n_thr += 1
 
+    # -- optional furniture bases (not floor): boards around the footprint of floor-standing furniture, along its
+    # own (possibly rotated) bounding box; one height / look per room, like a kitchen's units
+    n_bases, base_look = 0, None
+    if args.furniture_bases > 0:
+        base_look, _, base_rgb = L.weighted(rng, [((n, w, c), w) for n, w, c in L.BASE_LOOKS])
+        base_mat = paint_material("furniture_base_mat", base_rgb, rng)
+        base_h = rng.uniform(*L.BASE_H)
+        for o in meshes:
+            if (o.pass_index != L.IDX_OTHER or o in walls or not L.base_candidate(o.name, boxes[o.name], floor_z)
+                    or rng.random() >= args.furniture_bases):
+                continue
+            ev = o.evaluated_get(dg)
+            bb = [ev.matrix_world @ Vector(c) for c in ev.bound_box]
+            corners = [(bb[i].x, bb[i].y) for i in (0, 3, 7, 4)]   # Blender's bound_box: the 4 bottom corners, in order
+            for cx, cy, yaw, length, thick in L.base_boards(corners, rng.uniform(*L.BASE_T), rng.uniform(*L.BASE_OUT)):
+                bpy.ops.mesh.primitive_cube_add(size=1.0, location=(cx, cy, floor_z + base_h / 2))
+                b = bpy.context.active_object
+                b.name = f"furniture_base_{n_bases}"
+                b.rotation_euler = (0.0, 0.0, yaw)   # local x along the side
+                b.scale = (length, thick, base_h)
+                b.data.materials.append(base_mat)
+                b.pass_index = L.IDX_OTHER
+                n_bases += 1
+    # -- optional floor obstacles (not floor): on free floor (rays down at the centre and around the footprint
+    # meet the floor or a rug first: never under a table or inside furniture), apart from each other
+    n_obst, obst_xy = rng.randint(*L.OBSTACLE_N) if rng.random() < args.obstacles else 0, []
+    if n_obst:   # the ray casts must see the furniture bases just added
+        dg = bpy.context.evaluated_depsgraph_get()
+        dg.update()
+    for i in range(n_obst):
+        for _ in range(30):
+            shape, (sx, sy, sz), yaw, rgb, rough = L.obstacle_spec(rng)
+            x, y = rng.uniform(fx0 + 0.2, fx1 - 0.2), rng.uniform(fy0 + 0.2, fy1 - 0.2)
+            r = 0.5 * math.hypot(sx, sy)
+            if any(math.hypot(x - u, y - v) < r + q + 0.05 for u, v, q in obst_xy):
+                continue
+            zs = []
+            for a in [None, 0, 90, 180, 270]:
+                px, py = (x, y) if a is None else (x + r * math.cos(math.radians(a)), y + r * math.sin(math.radians(a)))
+                hit = scene.ray_cast(dg, Vector((px, py, floor_z + 2.0)), Vector((0, 0, -1)), distance=2.1)
+                ok = hit[0] and hit[4] is not None and hit[4].original.pass_index in (L.IDX_FLOOR, L.IDX_RUG) \
+                    and abs(hit[1].z - floor_z) < L.RUG_TOP
+                if not ok:
+                    break
+                zs.append(hit[1].z)
+            if len(zs) < 5:
+                continue
+            z0 = zs[0]   # the floor (or rug top) at the centre
+            if shape in ("box", "slab"):
+                bpy.ops.mesh.primitive_cube_add(size=1.0, location=(x, y, z0 + sz / 2))
+            elif shape == "cylinder":
+                bpy.ops.mesh.primitive_cylinder_add(radius=0.5, depth=1.0, vertices=32, location=(x, y, z0 + sz / 2))
+            else:
+                bpy.ops.mesh.primitive_uv_sphere_add(radius=0.5, segments=32, ring_count=16,
+                                                     location=(x, y, z0 + sz / 2))
+            ob = bpy.context.active_object   # the new primitive: active and the only one selected
+            ob.name = f"obstacle_{i}"
+            ob.rotation_euler = (0.0, 0.0, math.radians(yaw))
+            ob.scale = (sx, sy, sz)
+            bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)   # bevel widths in metres
+            if shape in ("box", "slab"):   # rounded edges catch the light like real objects
+                bev = ob.modifiers.new("bevel", "BEVEL")
+                bev.width, bev.segments = min(0.008, sz / 4), 2
+            else:
+                bpy.ops.object.shade_smooth()
+            if args.tex and rng.random() < 0.25:   # a wood / tile / stone photo now and then
+                group = rng.choice(sorted(L.TEX_SIZE_M))
+                path = rng.choice(sorted(glob.glob(os.path.join(args.tex, group, "*.jpg"))))
+                mat = texture_floor_material(f"obstacle_mat_{i}", path, rng.uniform(0.3, 1.0), rough, 0.0, rng)
+            else:
+                mat = paint_material(f"obstacle_mat_{i}", rgb, rng)
+                next(n for n in mat.node_tree.nodes if n.bl_idname == "ShaderNodeBsdfPrincipled") \
+                    .inputs["Roughness"].default_value = rough
+            ob.data.materials.append(mat)
+            ob.pass_index = L.IDX_OTHER
+            obst_xy.append((x, y, r))
+            break
+
     # -- camera, render settings, passes
     map_x, map_y, wr, hr, f = L.lens_maps(args.calib)
     cam_data = bpy.data.cameras.new("robot_cam")
@@ -509,6 +620,7 @@ def main():
     # targets for "look at furniture": other objects standing on the floor, 0.1-1.5 m tall
     targets = [((b[0] + b[1]) / 2, (b[2] + b[3]) / 2) for o, b in ((o, boxes[o.name]) for o in meshes)
                if o.pass_index == L.IDX_OTHER and b[4] < 0.1 and 0.1 < b[5] < 1.5 and o not in walls]
+    targets += [(u, v) for u, v, _ in obst_xy]   # the floor obstacles too
     grid = L.pinhole_dirs(wr, hr, f, step=max(wr // 32, 1))
     # --far-bright: the lamps of each of the target doorway's two rooms (floor below the lamp; not the sun, not
     # the window portals) and one ceiling area light moved into the far room per view, off (energy 0) otherwise
@@ -528,7 +640,8 @@ def main():
     lines, k, tries, n_heavy = [], 0, 0, 0
     print(f"room {args.room} {args.room_type}: floor {fkind} -> {floor_final}, paint {paint and paint[0]}, "
           f"cables {n_cables}, "
-          f"thresholds {n_thr}, render {wr}x{hr}, {device}, under map {t_under:.1f} s"
+          f"thresholds {n_thr}, furniture base boards {n_bases} ({base_look}), obstacles {len(obst_xy)}, "
+          f"skirting {skirt_look} x{skirt_scale:.2f}, render {wr}x{hr}, {device}, under map {t_under:.1f} s"
           f"{f' ({um.grid.mean():.0%} of the room)' if um else ''}, setup {time.time() - t0:.1f} s"
           f"{f', doorways {len(doorways)}, cross-door floors {force}' if args.cross_door else ''}", flush=True)
     while k < args.views and tries < 40 * args.views:
@@ -674,7 +787,8 @@ def main():
                 ov[under > 0] = (0.5 * rgb[under > 0] + (130, 40, 0)).astype(np.uint8)
             cv2.imwrite(os.path.join(args.out, name + "_overlay.jpg"), np.hstack([rgb, ov]))
         extra = dict(floor_material=floor_final, floor_infinigen=fkind, wall_paint=paint and paint[0],
-                     cables=n_cables, thresholds=n_thr,
+                     cables=n_cables, thresholds=n_thr, furniture_bases=n_bases, base_look=base_look,
+                     obstacles=len(obst_xy), skirt_look=skirt_look, skirt_scale=round(skirt_scale, 2),
                      aim=mode, under_frac=round(ufrac, 4), render_s=round(time.time() - t1, 1))
         if cross:   # near / far floor families, far-room lamp gain (0: off), measured far / near floor brightness
             extra.update(near_floor=final_of[near], far_floor=final_of[far], far_gain=round(gain, 2),

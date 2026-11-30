@@ -322,3 +322,84 @@ def new_rng(*keys):
     for k in keys:
         s = (s * 1_000_003 + int(k)) % (2 ** 61 - 1)
     return random.Random(s)
+
+
+# -- furniture bases, floor obstacles, skirting looks (infinigen_render --furniture-bases / --obstacles /
+# --skirting). Real frames: v10c calls 5-13 % of the strip just above the floor edge floor (eval_real base band,
+# cutoff 0.7): plinths, kitchen toe-kicks, the bottom of furniture, things lying on the floor.
+
+# floor-standing furniture that may get a base board (Infinigen object names hold the factory name, e.g.
+# "KitchenCabinetFactory(123).spawn_asset(4)"); chairs, tables and lamps never (legs are their look)
+BASE_KEYS = ("cabinet", "shelf", "bookcase", "dresser", "wardrobe", "tvstand", "kitchenisland", "kitchenspace",
+             "dishwasher", "fridge", "oven", "bed", "sofa", "bathtub", "sink", "toilet")
+BASE_H = (0.05, 0.15)        # m, board height (kitchen toe-kicks 8-15 cm, bed / sofa skirts lower)
+BASE_T = (0.012, 0.02)       # m, board thickness
+BASE_OUT = (0.0, 0.01)       # m, the board's face this far out of the furniture's bounding box
+# (name, weight, linear RGB): kitchen plinths are mostly the units' colour (white / grey / wood), aluminium or black
+BASE_LOOKS = [("white", 0.3, (0.8, 0.8, 0.78)), ("light grey", 0.15, (0.45, 0.45, 0.44)),
+              ("anthracite", 0.15, (0.05, 0.05, 0.055)), ("wood", 0.15, (0.30, 0.17, 0.08)),
+              ("aluminium", 0.15, (0.55, 0.56, 0.58)), ("beige", 0.1, (0.62, 0.55, 0.42))]
+
+
+def base_candidate(name, bbox, floor_z):
+    """True for floor-standing furniture that may get a base board: its name holds a BASE_KEYS word, it stands on
+    the floor (bottom within 3 cm), 0.25-2.5 m tall and both footprint sides 0.25-4 m. bbox: world
+    (x0, x1, y0, y1, z0, z1)."""
+    x0, x1, y0, y1, z0, z1 = bbox
+    n = name.lower().replace("_", "")
+    return (any(k in n for k in BASE_KEYS) and abs(z0 - floor_z) < 0.03 and 0.25 < z1 - z0 < 2.5
+            and 0.25 < x1 - x0 < 4.0 and 0.25 < y1 - y0 < 4.0)
+
+
+def base_boards(corners, thick, out):
+    """Boards around a furniture footprint. corners: its 4 bottom corners (x, y) in order around the rectangle
+    (the object's local bounding box in world coordinates: a rotated object gets rotated boards). Returns one
+    (cx, cy, yaw rad, length, thick) per side: the board's outer face `out` m beyond the side, its length the side
+    plus 2 thick so the corners close."""
+    c = np.asarray(corners, float)
+    mid = c.mean(axis=0)
+    boards = []
+    for i in range(4):
+        a, b = c[i], c[(i + 1) % 4]
+        u = (b - a) / np.linalg.norm(b - a)
+        nrm = np.array([u[1], -u[0]])
+        if nrm @ ((a + b) / 2 - mid) < 0:   # outward
+            nrm = -nrm
+        centre = (a + b) / 2 + nrm * (out - thick / 2)
+        boards.append((float(centre[0]), float(centre[1]), math.atan2(u[1], u[0]),
+                       float(np.linalg.norm(b - a)) + 2 * thick, thick))
+    return boards
+
+
+# floor obstacles: simple shapes, random sizes and colours (boxes, bins, bags, books, shoes, toys); each at least
+# 2 cm high, above the 1.5 cm floor tolerance: the height rule labels them not floor
+OBSTACLE_SHAPES = [("box", 0.4), ("cylinder", 0.3), ("slab", 0.15), ("blob", 0.15)]
+OBSTACLE_N = (2, 8)          # per room, when the room gets obstacles
+
+
+def obstacle_spec(rng):
+    """(shape, (sx, sy, sz) m full sizes, yaw deg, linear RGB, roughness) of one floor obstacle. slab: flat
+    (books, a tray, a folded towel, 2-5 cm); blob: a squashed sphere (a bag, a cushion, a ball)."""
+    import colorsys
+
+    shape = weighted(rng, OBSTACLE_SHAPES)
+    if shape == "box":
+        size = (rng.uniform(0.06, 0.5), rng.uniform(0.06, 0.5), rng.uniform(0.03, 0.45))
+    elif shape == "cylinder":
+        d = rng.uniform(0.06, 0.4)
+        size = (d, d, rng.uniform(0.04, 0.5))
+    elif shape == "slab":
+        size = (rng.uniform(0.15, 0.6), rng.uniform(0.12, 0.45), rng.uniform(0.02, 0.05))
+    else:
+        d = rng.uniform(0.1, 0.45)
+        size = (d, d * rng.uniform(0.6, 1.0), max(0.03, d * rng.uniform(0.3, 0.9)))
+    # any hue; greys to vivid, dark to near white (household objects)
+    sat = rng.uniform(0.0, 0.2) if rng.random() < 0.5 else rng.uniform(0.3, 0.9)
+    rgb = tuple(float(x) for x in colorsys.hsv_to_rgb(rng.random(), sat, rng.uniform(0.03, 0.85)))
+    return shape, size, rng.uniform(0, 360), rgb, rng.uniform(0.2, 0.9)
+
+
+# skirting boards (Infinigen's own, along the walls): height scaled, then a look; real plinths are mostly white
+# or the wall colour, some wood or dark, 6-20 cm high
+SKIRT_SCALE = (0.6, 2.0)
+SKIRT_LOOKS = [("white", 0.45), ("wall", 0.25), ("keep", 0.1), ("wood", 0.1), ("dark", 0.1)]
