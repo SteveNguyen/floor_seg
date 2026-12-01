@@ -2,8 +2,8 @@
 
 Labels: depth labels (floor_seg.depth_labels: MoGe-2 point map, floor plane, walls extended to the floor) merged
 with footprint labels (floor_seg.footprint: where the robot drove next). A footprint floor fills an unknown
-pixel; a footprint floor against a depth obstacle makes it unknown. Frames whose floor plane is rejected, or
-with too few labelled pixels, are skipped.
+pixel; a footprint floor against a depth obstacle makes it unknown. Frames taken while the controller is
+IDLE, frames whose floor plane is rejected, and frames with too few labelled pixels are skipped.
 
 Output, the layout of the render sets so floor_seg.train reads it: <out>/<name>.jpg, <out>/<name>_label.png
 (0 obstacle, 1 floor, 255 unknown) and <out>/stats.jsonl (name, house: the run's index, pitch, roll, h,
@@ -50,7 +50,9 @@ def label_run(run_dir, house, out, every, min_labelled, labeller=None):
     n = seen = 0
     for i in range(0, len(run.frame), every):
         path = os.path.join(run_dir, "frames", f"{run.frame[i]:06d}.jpg")
-        if not os.path.exists(path):
+        # IDLE: the robot sits with its head level (little floor in view) and may be on a desk or carried, so
+        # the floor is not where cam_h says (the home runs' IDLE frames labelled a laptop keyboard as floor)
+        if not run.driving[i] or not os.path.exists(path):
             continue
         seen += 1
         img = cv2.imread(path)
