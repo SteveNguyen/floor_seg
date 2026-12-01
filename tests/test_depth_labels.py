@@ -45,6 +45,49 @@ def test_fit_floor_recovers_the_plane_despite_scale_and_imu_tilt():
     assert abs(-d - 1.5 * CAM_H) < 0.01
 
 
+def wall_scene(soft=0.04):
+    """Floor and a wall 1.5 m ahead (camera frame, pitched 20 deg down, metric). The point map is 'soft' at the
+    contact: points within `soft` m of the corner are pulled to the corner, as a monocular point map smears it."""
+    p = math.radians(20.0)
+    up = np.array([0.0, -math.cos(p), -math.sin(p)])
+    f = np.array([0, 0, 1.0]) - up[2] * up
+    f /= np.linalg.norm(f)
+    v, u = np.mgrid[0:H, 0:W].astype(float)
+    rays = np.stack([(u - W / 2) / F, (v - H / 2) / F, np.ones_like(u)], -1)
+    du, df = rays @ up, rays @ f
+    t_floor = np.where(du < -1e-3, -CAM_H / np.where(du < -1e-3, du, -1), np.inf)
+    t_wall = 1.5 / np.maximum(df, 1e-6)
+    t = np.minimum(t_floor, t_wall)
+    P = rays * t[..., None]
+    is_wall = t_wall < t_floor
+    hgt, fwd = P @ up + CAM_H, P @ f
+    # smear: near the corner, floor points rise and wall points come forward
+    corner = (np.abs(fwd - 1.5) < soft) & (hgt < soft)
+    P[corner] = P[corner] + up * ((soft - np.abs(fwd[corner] - 1.5)) * 0.5)[:, None]
+    return P, np.isfinite(P).all(-1), up, rays, is_wall
+
+
+def test_walls_give_an_exact_floor_edge_despite_a_soft_contact():
+    P, valid, up, rays, is_wall = wall_scene()
+    n, d, _ = fit_floor(P, valid, up)
+    plain = height_labels(P, valid, n, d, CAM_H, floor_tol=(0.006, 0.006), obst_min=(0.03, 0.03))
+    lab = height_labels(P, valid, n, d, CAM_H, floor_tol=(0.006, 0.006), obst_min=(0.03, 0.03), rays=rays,
+                        walls=True)
+    # true heights (the scene before the smear) of the wall's pixels
+    p = math.radians(20.0)
+    up_true = np.array([0.0, -math.cos(p), -math.sin(p)])
+    f = np.array([0, 0, 1.0]) - up_true[2] * up_true
+    f /= np.linalg.norm(f)
+    h_true = rays * (1.5 / np.maximum(rays @ (f / np.linalg.norm(f)), 1e-6))[..., None] @ up_true + CAM_H
+    low_wall = is_wall & (h_true < 0.05)  # the wall's bottom 5 cm: the 'plinth'
+    assert (plain[low_wall] == OBSTACLE).mean() < 0.5  # height alone leaves most of it unknown
+    above_1cm = low_wall & (h_true > 0.015)  # below ~1 cm the wall is floor by the labels' own rule
+    assert (lab[above_1cm] == OBSTACLE).mean() > 0.95
+    # the plane's grounded span ends up to one 5 cm bin short of the image edge: a few edge pixels stay floor
+    assert ((lab == FLOOR) & is_wall & (h_true > 0.015)).sum() <= 0.03 * above_1cm.sum()
+    assert not ((lab == OBSTACLE) & ~is_wall).any()
+
+
 def test_height_labels_floor_and_box():
     P, valid, up, on_face = scene()
     n, d, _ = fit_floor(P, valid, up)
