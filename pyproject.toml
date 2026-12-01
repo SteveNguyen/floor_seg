@@ -22,6 +22,8 @@ dependencies = [
 render = ["ai2thor==5.0.0", "prior==1.0.3"]
 # floor_seg.label_real: SAM2 through the transformers mask-generation pipeline
 label = ["transformers", "pillow"]
+# floor_seg.depth_labels: MoGe-2 point maps (Microsoft, MIT: code and weights)
+autolabel = ["moge"]
 
 [dependency-groups]
 dev = ["pytest"]
@@ -35,3 +37,6 @@ packages = ["floor_seg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.uv.sources]
+moge = { git = "https://github.com/microsoft/MoGe.git" }
