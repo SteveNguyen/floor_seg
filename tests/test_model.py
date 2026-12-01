@@ -37,7 +37,7 @@ def test_hub_round_trip(tmp_path):
     model = small_model()
     model.save_pretrained(tmp_path)
     assert json.load(open(tmp_path / "config.json")) == {"pretrained_backbone": False, "under": False,
-                                                          "backbone": "small"}
+                                                          "backbone": "small", "fine": False}
     assert (tmp_path / "model.safetensors").exists()
     back = load_torch(str(tmp_path))
     x = torch.randn(1, 3, IN_H, IN_W)
@@ -96,6 +96,38 @@ def test_large_backbone_round_trip(tmp_path):
         x = torch.randn(1, 3, IN_H, IN_W)
         with torch.no_grad():
             assert torch.equal(model(x), back(x))
+
+
+def test_fine_model_round_trips_and_exports(tmp_path):
+    # stride-4 head (FineLRASPP): full-size output, read back from a .pt and a Hub folder, same result in ONNX
+    from floor_seg.infer import under_prob
+
+    torch.manual_seed(0)
+    model = FloorNet(pretrained_backbone=False, under=True, fine=True).eval()
+    n = sum(p.numel() for p in model.parameters())
+    assert 1.08e6 < n < 1.1e6  # the refinement adds ~10 k parameters
+    x = torch.randn(1, 3, IN_H, IN_W)
+    with torch.no_grad():
+        assert model(x).shape == (1, 3, IN_H, IN_W)
+    torch.save(model.state_dict(), tmp_path / "best.pt")
+    model.save_pretrained(tmp_path / "hub")
+    for back in (load_torch(str(tmp_path / "best.pt")), load_torch(str(tmp_path / "hub"))):
+        with torch.no_grad():
+            assert torch.equal(model(x), back(x))
+    path = str(tmp_path / "floor.onnx")
+    export(model, path)
+    bgr = np.random.default_rng(0).integers(0, 256, (360, 640, 3), np.uint8)
+    np.testing.assert_allclose(floor_prob(OnnxModel(path), bgr), floor_prob(model, bgr), atol=1e-4)
+    np.testing.assert_allclose(under_prob(OnnxModel(path), bgr), under_prob(model, bgr), atol=1e-4)
+
+
+def test_fine_model_taps_stride_4():
+    # the refinement's own features are at stride 4 (48 x 80), the LR-ASPP ones at stride 8 (24 x 40)
+    torch.manual_seed(0)
+    model = FloorNet(pretrained_backbone=False, fine=True).eval()
+    feats = model.m.lraspp.backbone(torch.zeros(1, 3, IN_H, IN_W))
+    assert feats["fine"].shape[-2:] == (IN_H // 4, IN_W // 4)
+    assert feats["low"].shape[-2:] == (IN_H // 8, IN_W // 8)
 
 
 def test_logit_threshold_equals_softmax_threshold():
