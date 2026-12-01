@@ -49,6 +49,30 @@ def test_mixed_folders_keep_their_own_labels(tmp_path):
     assert len(tr) == 2 + 3 * 2 and len(va) == 4
 
 
+def test_real_auto_labelled_set_trains_only_with_its_unknown_pixels_ignored(tmp_path):
+    # floor_seg.autolabel_runs layout: <name>_label.png 0 / 1 / 255 and stats 'real': all views train (house 10
+    # too), none validates; unknown -> IGNORE; floor -> FLOOR_NA ('under' unknown on real frames)
+    import json
+
+    import cv2
+    from floor_seg.train import datasets
+
+    lab = np.full((360, 640), 255, np.uint8)
+    lab[200:] = 1
+    lab[100:150] = 0
+    with open(tmp_path / "stats.jsonl", "w") as f:
+        for name, house in (("r1_000001", 1), ("r1_000002", 10)):
+            cv2.imwrite(str(tmp_path / f"{name}.jpg"), np.full((360, 640, 3), 128, np.uint8))
+            cv2.imwrite(str(tmp_path / f"{name}_label.png"), lab)
+            f.write(json.dumps({"name": name, "house": house, "real": True, "pitch": 20.0, "roll": 0.0,
+                                "h": 0.27}) + "\n")
+    tr, va = datasets([str(tmp_path)], under=True)
+    assert len(tr) == 2 and len(va) == 0
+    y = tr[0][1].numpy()
+    assert {NOT_FLOOR, FLOOR_NA} <= set(np.unique(y)) <= {NOT_FLOOR, FLOOR_NA, IGNORE}
+    assert (y == IGNORE).any()
+
+
 def test_two_channel_loss_unchanged():
     # a floor-only model with 0/1 labels: plain cross-entropy, as before the under output
     lab = torch.tensor([[[0, 1, 1, IGNORE]]])

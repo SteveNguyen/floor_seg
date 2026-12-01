@@ -132,12 +132,21 @@ class Renders(Dataset):
     def __getitem__(self, i):
         base = os.path.join(self.root, self.names[i])
         img = cv2.imread(base + ".jpg")  # BGR
-        floor = (cv2.imread(base + "_floor.png", 0) > 127).astype(np.uint8)
-        mask = floor  # 0 / 1, IGNORE added by augment
-        if self.under:  # no _under.png (thor_v1 views in a mixed set): floor with 'under' unknown
-            u = cv2.imread(base + "_under.png", 0) if os.path.exists(base + "_under.png") else None
-            mask = encode_labels(floor, None if u is None else (u > 127).astype(np.uint8))
-        if self.train:
+        if os.path.exists(base + "_label.png"):  # real frames (floor_seg.autolabel_runs): 0 / 1 / 255 unknown
+            lab = cv2.imread(base + "_label.png", 0)
+            mask = np.where(lab == 255, IGNORE, encode_labels((lab == 1).astype(np.uint8)) if self.under
+                            else (lab == 1)).astype(np.uint8)  # 'under' unknown on real frames: FLOOR_NA
+            real = True
+        else:
+            floor = (cv2.imread(base + "_floor.png", 0) > 127).astype(np.uint8)
+            mask = floor  # 0 / 1, IGNORE added by augment
+            if self.under:  # no _under.png (thor_v1 views in a mixed set): floor with 'under' unknown
+                u = cv2.imread(base + "_under.png", 0) if os.path.exists(base + "_under.png") else None
+                mask = encode_labels(floor, None if u is None else (u > 127).astype(np.uint8))
+            real = False
+        if self.train and real:  # no depth image: only the camera augmentations
+            img, mask = self.augment(img, mask, random.Random(random.getrandbits(32)))
+        elif self.train:
             rng = random.Random(random.getrandbits(32))
             if self.ftex is not None or self.saug is not None:  # first, while pixels match the stored depth / pose
                 depth = cv2.imread(base + "_depth.png", cv2.IMREAD_UNCHANGED)
@@ -170,9 +179,12 @@ def datasets(roots, under=False, kinds=None, ftex=None, saug=None, repeat=None):
             stats = [s for s in stats if s.get("kind", "floor") in kinds]
         poses = {s["name"]: (s["pitch"], s["roll"], s["h"]) for s in stats}
         doorways = {s["name"]: s.get("doorways") for s in stats}   # None: the set does not list them (thor_v1 / v3)
-        tr += [Renders(root, [s["name"] for s in stats if s["house"] % 10 != 0], True, poses, ftex, under=under,
+        # real auto-labelled frames (stats 'real'): training only; validation stays on renders (the real test
+        # sets, floor_seg.eval_real, decide)
+        is_val = {s["name"]: s["house"] % 10 == 0 and not s.get("real") for s in stats}
+        tr += [Renders(root, [s["name"] for s in stats if not is_val[s["name"]]], True, poses, ftex, under=under,
                        saug=saug, doorways=doorways)] * (repeat[k] if repeat else 1)
-        va.append(Renders(root, [s["name"] for s in stats if s["house"] % 10 == 0], False, under=under))
+        va.append(Renders(root, [s["name"] for s in stats if is_val[s["name"]]], False, under=under))
     return ConcatDataset(tr), ConcatDataset(va)
 
 
