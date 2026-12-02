@@ -41,11 +41,12 @@ def undistort_maps(K, D, size, scale=1.5):
     return K_new, m1, m2, (W2, H2)
 
 
-def fit_floor(points, valid, up, max_range=3.0, band=0.03, iters=2, max_tilt_deg=8.0):
+def fit_floor(points, valid, up, max_range=3.0, band=0.03, iters=2, max_tilt_deg=4.0):
     """Floor plane (unit normal n pointing up, offset d: height = P . n - d) from a camera-frame point map.
     up: the IMU's unit 'up' in the camera frame, the first guess of n. Returns (n, d, n_inliers), or None
     when fewer than 500 points support a floor or the plane is more than max_tilt_deg from 'up' (a wrong
-    plane, or a frame blurred by a fast turn where the point map is unreliable)."""
+    plane, or a warped point map: a frame blurred by a fast turn, a far carpet bending up; good frames are within
+    ~2 deg, 4 removes the office carpet frames labelled obstacle without losing the test frames' coverage)."""
     P = points[valid & np.isfinite(points).all(-1)]
     P = P[np.linalg.norm(P, axis=1) < max_range]
     if len(P) < 500:
@@ -234,6 +235,11 @@ class DepthLabeller:
         u2, v2 = np.meshgrid(np.arange(W2, dtype=float), np.arange(H2, dtype=float))
         self.rays2 = np.stack([(u2 - self.K_new[0, 2]) / self.K_new[0, 0], (v2 - self.K_new[1, 2]) / self.K_new[1, 1],
                                np.ones_like(u2)], -1)
+        # the undistorted view is larger than the frame (for its field of view): MoGe also returns points on its
+        # black border, which fitted fake walls cast across the floor. Pixels of the view inside the frame, eroded
+        # by the interpolation's edge blur
+        inside = cv2.remap(np.ones(size[::-1], np.uint8), self.m1, self.m2, cv2.INTER_NEAREST, borderValue=0)
+        self.inview = cv2.erode(inside, np.ones((5, 5), np.uint8)) > 0
         self.device, self.model = device, None
 
     def run_moge(self, rgb):
@@ -247,7 +253,7 @@ class DepthLabeller:
         x = torch.tensor(rgb, dtype=torch.float32, device=self.device).permute(2, 0, 1) / 255
         with torch.no_grad():
             out = self.model.infer(x, fov_x=self.fov_x)
-        return (out["points"].float().cpu().numpy(), out["mask"].cpu().numpy().astype(bool),
+        return (out["points"].float().cpu().numpy(), out["mask"].cpu().numpy().astype(bool) & self.inview,
                 out["normal"].float().cpu().numpy())
 
     def to_frame(self, lab2):
