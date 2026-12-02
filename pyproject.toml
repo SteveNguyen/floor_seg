@@ -22,8 +22,8 @@ dependencies = [
 render = ["ai2thor==5.0.0", "prior==1.0.3"]
 # floor_seg.label_real: SAM2 through the transformers mask-generation pipeline
 label = ["transformers", "pillow"]
-# floor_seg.depth_labels: MoGe-2 point maps (Microsoft, MIT: code and weights)
-autolabel = ["moge"]
+# floor_seg.depth_labels: MoGe-2 point maps and normals (Microsoft, MIT: code and weights), SAM2 regions
+autolabel = ["moge", "transformers", "pillow"]
 
 [dependency-groups]
 dev = ["pytest"]
