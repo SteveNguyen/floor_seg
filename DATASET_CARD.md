@@ -25,7 +25,7 @@ configs:
 
 Synthetic views of furnished, cluttered houses seen from the Reachy Mini head camera, close to the floor,
 with a per-pixel **floor** mask and metric **depth**. Used to train
-[pollen-robotics/reachy-mini-floor-seg](https://huggingface.co/pollen-robotics/reachy-mini-floor-seg).
+[pollen-robotics/floor_seg](https://huggingface.co/pollen-robotics/floor_seg).
 All images are rendered; there are no photos of real homes or people in this dataset.
 
 ## Content

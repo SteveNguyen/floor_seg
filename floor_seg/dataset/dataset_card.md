@@ -20,7 +20,7 @@ configs:
 
 **Stub, to be completed before any release.** Camera frames recorded in real homes by a Reachy Mini on its
 balancing wheeled base, driven by phone teleoperation, close to the floor. Made to evaluate (and later train)
-[pollen-robotics/reachy-mini-floor-seg](https://huggingface.co/pollen-robotics/reachy-mini-floor-seg) on real
+[pollen-robotics/floor_seg](https://huggingface.co/pollen-robotics/floor_seg) on real
 floors: rugs, doormats, thresholds, shiny, sunlit and dark floors, cables, chair legs, clutter.
 
 Every home in this dataset was recorded with the written consent of its owner or tenant, who reviewed every frame

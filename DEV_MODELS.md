@@ -10,6 +10,9 @@ Development models for the Reachy Mini floor segmentation (code: the `floor_seg`
 versions, not a release. Each folder holds `best.pt` (state dict, chosen by synthetic val floor IoU),
 `last.pt`, `floor.onnx` (export of `best.pt`) and `metrics.jsonl` (one line per epoch).
 
+**Release:** [pollen-robotics/floor_seg](https://huggingface.co/pollen-robotics/floor_seg) holds `v10c_crossdoor`
+(model card, `floor.onnx`, `model.safetensors`). Use it rather than this repo.
+
 **Current choice for navigation: `v10c_crossdoor`**, floor cutoff 0.7, under cutoff 0.5 (see its section at the
 end; before it, `v7_floor_under`, then `v10a` (local only), then `v10b_infinigen2`).
 

@@ -1,11 +1,11 @@
 # floor_seg
 
 Floor segmentation for the Reachy Mini head camera: which pixels are drivable floor. A 1.08 M-parameter
-LR-ASPP / MobileNetV3-Small network, trained only on synthetic renders of ProcTHOR houses, that runs on the
+LR-ASPP / MobileNetV3-Small network, trained only on synthetic renders (ProcTHOR and Infinigen houses), that runs on the
 robot's CM4 at ~9 Hz in fp32 with ONNX Runtime.
 
-- Model: `pollen-robotics/reachy-mini-floor-seg` on the Hugging Face Hub (planned, not published yet) — card:
-  [MODEL_CARD.md](MODEL_CARD.md)
+- Model: [pollen-robotics/floor_seg](https://huggingface.co/pollen-robotics/floor_seg) on the Hugging Face
+  Hub (release: `v10c_crossdoor`) — card: [MODEL_CARD.md](MODEL_CARD.md)
 - Dataset: `pollen-robotics/reachy-mini-floor-synth` on the Hugging Face Hub (planned, not published yet: the
   AI2-THOR / ProcTHOR redistribution check is open) — card: [DATASET_CARD.md](DATASET_CARD.md)
 - Development models (working versions, floor + "under" output; versions, data and scores):

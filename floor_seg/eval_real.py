@@ -2,7 +2,7 @@
 
     python -m floor_seg.eval_real --data data/real/test_v1 models/floor_v1/best.pt models/floor_v2/best.pt
     python -m floor_seg.eval_real --data data/real/test_v1 --thr 0.5 0.6 0.7 0.8 models/floor_v2/floor.onnx
-    python -m floor_seg.eval_real --data data/real/test_v1 --thr 0.8 pollen-robotics/reachy-mini-floor-seg
+    python -m floor_seg.eval_real --data data/real/test_v1 --thr 0.8 pollen-robotics/floor_seg
     # per group too (CSV: name + category, or name + reason as written by frame mining)
     python -m floor_seg.eval_real --data data/real/test_v2/labels --groups data/real/test_v2/candidates.csv \
         data/real/test_v2/picked_band.csv --thr 0.5 0.7 models/hf_dev/v7_floor_under/best.pt

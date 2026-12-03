@@ -35,7 +35,7 @@ def lraspp(pretrained_backbone=True, num_classes=2, backbone="small"):
 
 
 class FloorNet(torch.nn.Module, PyTorchModelHubMixin, library_name="floor_seg", license="apache-2.0",
-               pipeline_tag="image-segmentation", repo_url="https://huggingface.co/pollen-robotics/reachy-mini-floor-seg"):
+               pipeline_tag="image-segmentation", repo_url="https://huggingface.co/pollen-robotics/floor_seg"):
     """Returns the logits tensor only (torchvision returns a dict), for training and ONNX export.
 
     pretrained_backbone: start from torchvision's ImageNet-1k MobileNetV3-Small weights (training only;

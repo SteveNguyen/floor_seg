@@ -1,6 +1,6 @@
 """Floor mask and overlay for images (visual check; no labels needed).
 
-    python -m floor_seg.predict --model pollen-robotics/reachy-mini-floor-seg --out out/ img1.jpg img2.jpg
+    python -m floor_seg.predict --model pollen-robotics/floor_seg --out out/ img1.jpg img2.jpg
     python -m floor_seg.predict --model floor.onnx --out out/ frames/*.jpg
 
 Model: .onnx (ONNX Runtime), .pt state dict, save_pretrained folder or Hub repo id.
